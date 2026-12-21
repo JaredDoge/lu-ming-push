@@ -1,0 +1,8 @@
+config.json
+fb_state.json
+shots/
+.venv/
+build/
+dist/
+*.spec
+__pycache__/

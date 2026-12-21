@@ -1,0 +1,35 @@
+# 推 tag（例如 v1.0.1）就會在 Windows 與 macOS 上各打包一次，並附加到同名 Release。
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - {os: windows-latest, asset: lu-ming-push-windows.exe}
+          - {os: macos-latest, asset: lu-ming-push-mac.zip}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: tag 必須和 version.py 一致
+        run: python -c "import sys,version; sys.exit(version.VERSION != '${GITHUB_REF_NAME#v}')"
+      - run: pip install playwright pyinstaller && python tests/test_updater.py
+      - name: 打包 Windows
+        if: runner.os == 'Windows'
+        run: |
+          pyinstaller --onefile --windowed --collect-all playwright --name lu-ming-push app.py
+          mv dist/lu-ming-push.exe "${{ matrix.asset }}"
+      - name: 打包 macOS
+        if: runner.os == 'macOS'
+        run: |
+          pyinstaller --windowed --collect-all playwright --name lu-ming-push app.py
+          ditto -c -k --keepParent dist/lu-ming-push.app "${{ matrix.asset }}"
+      - uses: softprops/action-gh-release@v2
+        with: {files: "${{ matrix.asset }}"}

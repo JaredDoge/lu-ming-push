@@ -1,0 +1,13 @@
+{
+  "deerms": {
+    "username": "",
+    "password": ""
+  },
+  "device": "desktop",
+  "account_id": "",
+  "comment_template": "鹿鳴谷每日推廣 日期 {date}\n賬號ID {account_id}",
+  "posts": [
+    "https://www.facebook.com/groups/yutoshield/posts/1503948904755093/",
+    "https://www.facebook.com/groups/LAMAMS/posts/26433549656301653/"
+  ]
+}
