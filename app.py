@@ -29,6 +29,9 @@ class App:
         self.root = root
         root.title(f"鹿鳴谷每日推廣 v{VERSION}")
         self.cfg = {**DEFAULT, **(json.loads(CONFIG.read_text(encoding="utf-8")) if CONFIG.exists() else {})}
+        # 舊版存檔裡的 review.submit（當時預設不送出）一律丟掉，不再是設定項：勾選五星評價就會送出
+        self.cfg["review"] = {**core.REVIEW_DEFAULT, **{k: v for k, v in self.cfg.get("review", {}).items() if k != "submit"}}
+        self.cfg.setdefault("steps", {"review": True, "fb": True, "deerms": True})
         self.cfg.pop("fb", None)  # 舊版設定裡的 FB 帳密不再使用，下次存檔時一併移除
         self.q = queue.Queue()
         f = ttk.Frame(root, padding=12)
@@ -44,20 +47,29 @@ class App:
         self.posts = tk.Text(f, height=3, width=44)
         self.posts.insert("1.0", "\n".join(self.cfg["posts"]))
         self.posts.grid(row=3, column=1, sticky="we")
-        self.shot_only = tk.BooleanVar()
-        ttk.Checkbutton(f, text="只截圖測試（不留言、不上傳官網）", variable=self.shot_only).grid(row=4, column=1, sticky="w")
+        ttk.Label(f, text="評價心得（87ms）").grid(row=4, column=0, sticky="nw", pady=2)
+        self.review_text = tk.Text(f, height=5, width=44)
+        self.review_text.insert("1.0", self.cfg["review"]["text"])
+        self.review_text.grid(row=4, column=1, sticky="we")
+        # 三個功能，勾了才執行；順序固定：五星評價 → FB 推文 → 開官網貼上
+        st = self.cfg["steps"]
+        self.step = {k: tk.BooleanVar(value=st.get(k, True)) for k in ("review", "fb", "deerms")}
+        for i, (k, label) in enumerate((("review", "五星評價（87ms，會直接送出；今天已評價過會自動跳過）"),
+                                        ("fb", "FB 推文（今天已留過言不會重複留，只重新截圖）"),
+                                        ("deerms", "開官網貼上（貼上截圖，不會自動提交）"))):
+            ttk.Checkbutton(f, text=label, variable=self.step[k]).grid(row=5 + i, column=1, sticky="w")
         self.btn = ttk.Button(f, text="開始執行", command=self.start)
-        self.btn.grid(row=5, column=1, sticky="e", pady=6)
+        self.btn.grid(row=8, column=1, sticky="e", pady=6)
         bar = ttk.Frame(f)  # 需要人操作時，提示文字與「繼續」按鈕顯示在這裡
-        bar.grid(row=6, column=0, columnspan=2, sticky="we", pady=(0, 6))
+        bar.grid(row=9, column=0, columnspan=2, sticky="we", pady=(0, 6))
         self.prompt = ttk.Label(bar, wraplength=380, foreground="#c0392b", justify="left")
         self.prompt.pack(side="left", fill="x", expand=True)
         self.cont = ttk.Button(bar, text="繼續", state="disabled")
         self.cont.pack(side="right", padx=(8, 0))
         self.log = tk.Text(f, height=12, width=60, state="disabled")
-        self.log.grid(row=7, column=0, columnspan=2, sticky="nsew")
+        self.log.grid(row=10, column=0, columnspan=2, sticky="nsew")
         f.columnconfigure(1, weight=1)
-        f.rowconfigure(7, weight=1)
+        f.rowconfigure(10, weight=1)
         self.say("設定存在：" + str(CONFIG) + "（官網密碼為明文，請勿外傳）\n第一次執行請在跳出的瀏覽器手動登入 FB，之後會自動記住。")
         root.after(100, self.pump)
         threading.Thread(target=lambda: self.q.put(("update", updater.check())), daemon=True).start()
@@ -81,26 +93,32 @@ class App:
             for k in path:
                 d = d[k]
             d[last] = var.get().strip()
+        self.cfg["review"]["text"] = self.review_text.get("1.0", "end").strip()
+        self.cfg["steps"] = {k: v.get() for k, v in self.step.items()}
         self.cfg["posts"] = [u.strip() for u in self.posts.get("1.0", "end").splitlines() if u.strip()]
-        CONFIG.write_text(json.dumps(self.cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+        out = {**self.cfg, "review": {k: v for k, v in self.cfg["review"].items() if k != "submit"}}
+        CONFIG.write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
         try:
             CONFIG.chmod(0o600)
         except OSError:
             pass
 
     def start(self):
+        if not any(v.get() for v in self.step.values()):
+            messagebox.showinfo("沒有功能", "請至少勾選一個功能。")
+            return
         self.save()
         self.btn.config(state="disabled")
-        threading.Thread(target=self.work, args=(self.shot_only.get(),), daemon=True).start()
+        threading.Thread(target=self.work, daemon=True).start()
 
-    def work(self, shot_only):
+    def work(self):
         def wait(msg):  # 在工作執行緒等使用者按「確定」
             ev = threading.Event()
             self.q.put(("wait", msg, ev))
             ev.wait()
         try:
             core.validate(self.cfg)
-            core.run(self.cfg, DATA, log=lambda m: self.q.put(("log", m)), wait=wait, shot_only=shot_only)
+            core.run(self.cfg, DATA, log=lambda m: self.q.put(("log", m)), wait=wait)
             self.q.put(("done", None))
         except Exception as e:
             self.q.put(("done", e))

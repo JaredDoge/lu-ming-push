@@ -1,6 +1,13 @@
 # 鹿鳴谷每日推廣小工具
 
-用無痕瀏覽器（第一次由你手動登入 FB，之後記住登入狀態），到指定貼文留言並截圖，再把截圖貼到鹿鳴谷官網「宣傳審核」。**不會自動提交**，由你確認後手動送出。
+每日流程依序為：
+1. **五星評價**：到 87ms 給 5 星並填寫固定評價心得（**會直接送出**；網站限制一天一次，今天已評價過會自動跳過。不想評價就取消勾選）
+2. **FB 推文**：到指定貼文留言並截圖（今天已留過就不重複留，只重新截圖）
+3. **開官網貼上**：把截圖貼到鹿鳴谷官網「宣傳審核」（**不會自動提交**，由你確認後手動送出）
+
+三個功能在視窗裡各有勾選框，勾了才執行，順序固定。
+
+第一次需要你手動登入 87ms（Discord）與 Facebook，之後會記住登入狀態。
 
 ## 使用（一般使用者）
 到 [Releases](../../releases/latest) 下載：
@@ -23,5 +30,5 @@ python -m venv .venv && .venv/bin/pip install playwright pyinstaller
 cp config.example.json config.json   # 填帳密
 .venv/bin/python lu_ming_push.py [--shot-only]   # 命令列版
 .venv/bin/python app.py                          # 圖形版
-.venv/bin/python tests/test_updater.py
+.venv/bin/python tests/test_updater.py && .venv/bin/python tests/test_review.py
 ```
