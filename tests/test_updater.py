@@ -16,8 +16,8 @@ urllib.request.urlopen = _real
 
 # 下載驗證：網址不是本專案 Release → 拒絕；雜湊不符 → 拒絕；符合 → 放行
 import hashlib, tempfile, urllib.request
-def fake(url, dest): pathlib.Path(dest).write_bytes(b"abc")
-urllib.request.urlretrieve = fake
+import io
+urllib.request.urlopen = lambda url, **k: io.BytesIO(b"abc")  # 下載改用 urlopen（才能帶 SSL 憑證）
 good = f"https://github.com/{updater.REPO}/releases/download/v9/x"
 d = pathlib.Path(tempfile.mkdtemp()) / "f"
 for url, sha, ok in [("https://evil.example/x", None, False), (good, "0" * 64, False),
@@ -26,3 +26,9 @@ for url, sha, ok in [("https://evil.example/x", None, False), (good, "0" * 64, F
     except RuntimeError: got = False
     assert got == ok, (url, sha)
 print("ok2")
+
+# 打包版 Mac 要用系統憑證檔做 HTTPS 驗證（舊版靜默失敗、檢查不到更新就是這個原因）
+import sys, os
+if sys.platform == "darwin" and os.path.exists("/etc/ssl/cert.pem"):
+    assert updater.CTX.cert_store_stats()["x509_ca"] > 50, "CTX 沒載入系統憑證"
+print("ok3")

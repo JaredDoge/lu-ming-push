@@ -1,8 +1,13 @@
 """啟動時檢查 GitHub Releases 有沒有新版；同意後下載、驗證、替換自己並重開。"""
-import hashlib, json, os, pathlib, subprocess, sys, tempfile, urllib.request
+import hashlib, json, os, pathlib, shutil, ssl, subprocess, sys, tempfile, urllib.request
 from version import VERSION, REPO
 
 ASSET = "lu-ming-push-windows.exe" if sys.platform == "win32" else "lu-ming-push-mac.zip"
+
+
+# 打包後的 Mac 版找不到 Python 內建的 CA 憑證，HTTPS 驗證會失敗（檢查更新被靜默吞掉）；改用系統內建的憑證檔。
+# Windows 的 ssl 會自己讀系統憑證庫，不用處理。
+CTX = ssl.create_default_context(cafile="/etc/ssl/cert.pem" if sys.platform == "darwin" and os.path.exists("/etc/ssl/cert.pem") else None)
 
 
 def parse(tag):
@@ -14,7 +19,7 @@ def check():
     try:
         req = urllib.request.Request(f"https://api.github.com/repos/{REPO}/releases/latest",
                                      headers={"User-Agent": "lu-ming-push-updater"})
-        rel = json.load(urllib.request.urlopen(req, timeout=8))
+        rel = json.load(urllib.request.urlopen(req, timeout=8, context=CTX))
         if parse(rel["tag_name"]) <= parse(VERSION):
             return None
         a = next(a for a in rel["assets"] if a["name"] == ASSET)
@@ -27,7 +32,8 @@ def download(url, sha256, dest):
     # shortcut: 若 Release API 沒附 digest 就只靠 HTTPS，GitHub 對新資產都會附，之後可改成必填
     if not url.startswith(f"https://github.com/{REPO}/releases/download/"):
         raise RuntimeError("下載網址不是本專案的 Release，已中止")
-    urllib.request.urlretrieve(url, dest)
+    with urllib.request.urlopen(url, timeout=60, context=CTX) as r, open(dest, "wb") as f:
+        shutil.copyfileobj(r, f)
     if sha256 and hashlib.sha256(pathlib.Path(dest).read_bytes()).hexdigest() != sha256:
         raise RuntimeError("下載檔案的雜湊值不符，已中止更新")
 
